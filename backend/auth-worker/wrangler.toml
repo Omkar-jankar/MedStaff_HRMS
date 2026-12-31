@@ -17,7 +17,7 @@ ALLOWED_ORIGINS = ""
 [[d1_databases]]
 binding = "DB"
 database_name = "medstaff-auth-state"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "30ae585b-9b97-4fb9-a3a0-b0743daf8bc0"
 migrations_dir = "migrations"
 
 # Required secrets (set ONLY via `npx wrangler secret put <NAME>`):
