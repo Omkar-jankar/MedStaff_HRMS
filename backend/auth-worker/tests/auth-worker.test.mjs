@@ -155,14 +155,46 @@ function createMockFirestore() {
 function createMockIdentity() {
   const usersByUid = new Map();
   const uidByEmail = new Map();
+  const calls = { createUser: 0, updateUser: 0, deleteUser: [] };
   let seq = 0;
 
   return {
     usersByUid,
-    seedUser({ uid, email, password, displayName = 'User', disabled = false }) {
+    calls,
+    seedUser({
+      uid,
+      email,
+      password,
+      displayName = 'User',
+      disabled = false,
+      emailVerified = true,
+      providerUserInfo = [{ providerId: 'password' }],
+    }) {
       const emailNorm = email.toLowerCase();
-      usersByUid.set(uid, { uid, email: emailNorm, password, displayName, disabled, revokedCount: 0 });
+      usersByUid.set(uid, {
+        uid,
+        email: emailNorm,
+        password,
+        displayName,
+        disabled,
+        emailVerified,
+        providerUserInfo,
+        revokedCount: 0,
+      });
       uidByEmail.set(emailNorm, uid);
+    },
+    async lookupUserByEmail(email) {
+      const uid = uidByEmail.get(String(email).toLowerCase());
+      const user = uid ? usersByUid.get(uid) : null;
+      if (!user) return null;
+      return {
+        localId: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        disabled: user.disabled,
+        emailVerified: user.emailVerified,
+        providerUserInfo: user.providerUserInfo,
+      };
     },
     async signInWithPassword(email, password) {
       const uid = uidByEmail.get(String(email).toLowerCase());
@@ -175,6 +207,7 @@ function createMockIdentity() {
       return { uid: user.uid, email: user.email, idToken: `mock-id-${user.uid}` };
     },
     async createUser({ email, password, displayName, disabled = false }) {
+      calls.createUser += 1;
       const emailNorm = String(email).toLowerCase();
       if (uidByEmail.has(emailNorm)) {
         const err = new Error('EMAIL_EXISTS');
@@ -183,11 +216,21 @@ function createMockIdentity() {
       }
       seq += 1;
       const uid = `mock_uid_${seq}`;
-      usersByUid.set(uid, { uid, email: emailNorm, password, displayName, disabled, revokedCount: 0 });
+      usersByUid.set(uid, {
+        uid,
+        email: emailNorm,
+        password,
+        displayName,
+        disabled,
+        emailVerified: false,
+        providerUserInfo: [{ providerId: 'password' }],
+        revokedCount: 0,
+      });
       uidByEmail.set(emailNorm, uid);
       return { uid, email: emailNorm };
     },
     async updateUser(uid, updates) {
+      calls.updateUser += 1;
       const user = usersByUid.get(uid);
       if (!user) throw new Error('USER_NOT_FOUND');
       if (updates.email !== undefined) {
@@ -201,6 +244,7 @@ function createMockIdentity() {
       return user;
     },
     async deleteUser(uid) {
+      calls.deleteUser.push(uid);
       const user = usersByUid.get(uid);
       if (user) {
         uidByEmail.delete(user.email);
@@ -1048,4 +1092,302 @@ test('Phase 32.1: Super Admin email bootstrap enforces uppercase D1 user_id_norm
     /SUPER_ADMIN_ALREADY_BOOTSTRAPPED/,
   );
 });
+
+test('Phase 33.1: Existing verified Email/Password Super Admin links safely preserving UID & password with must_change_password=0', async () => {
+  const h = await buildHarness();
+  const targetEmail = 'omkarjankar1010@gmail.com';
+  const expectedUpperUserId = 'OMKARJANKAR1010@GMAIL.COM';
+  const existingUid = 'existing_firebase_uid_xyz';
+  const originalPassword = 'ExistingUser@Pass#2026';
+
+  h.identity.seedUser({
+    uid: existingUid,
+    email: targetEmail,
+    password: originalPassword,
+    emailVerified: true,
+    disabled: false,
+    providerUserInfo: [{ providerId: 'password' }],
+  });
+
+  // Missing opt-in flag MUST reject without mutating Auth or Firestore
+  await assert.rejects(
+    () =>
+      bootstrapSuperAdminOnce({
+        firestore: h.firestore,
+        identity: h.identity,
+        d1Store: h.d1Store,
+        userId: targetEmail,
+        email: targetEmail,
+        linkExistingAuthUser: false,
+        nowMs: h.getNowMs(),
+      }),
+    /EXISTING_USER_LINK_OPT_IN_REQUIRED/,
+  );
+  assert.equal(h.identity.calls.createUser, 0);
+  assert.equal(h.identity.calls.updateUser, 0);
+  assert.equal(h.identity.calls.deleteUser.length, 0);
+
+  // Explicit opt-in succeeds, preserves UID & password, sets mustChangePassword=false
+  const linked = await bootstrapSuperAdminOnce({
+    firestore: h.firestore,
+    identity: h.identity,
+    d1Store: h.d1Store,
+    userId: targetEmail,
+    email: targetEmail,
+    displayName: 'Omkar Super Admin',
+    linkExistingAuthUser: true,
+    nowMs: h.getNowMs(),
+  });
+
+  assert.equal(linked.uid, existingUid);
+  assert.equal(linked.userId, expectedUpperUserId);
+  assert.equal(linked.email, targetEmail);
+  assert.equal(linked.linkedExistingUser, true);
+  assert.equal(linked.initialPassword, null);
+  assert.equal(linked.mustChangePassword, false);
+  assert.equal(h.identity.calls.createUser, 0);
+  assert.equal(h.identity.calls.updateUser, 0);
+  assert.equal(h.identity.calls.deleteUser.length, 0);
+  assert.equal(h.identity.usersByUid.get(existingUid).password, originalPassword);
+
+  // Verify Firestore lock, superAdmins, users
+  const lockDoc = await h.firestore.getDoc('platformConfig/superAdminLock');
+  assert.equal(lockDoc.initialized, true);
+  assert.equal(lockDoc.superAdminUid, existingUid);
+  assert.equal(lockDoc.bootstrapMethod, 'CLI_LINK_EXISTING');
+
+  const superDoc = await h.firestore.getDoc(`superAdmins/${existingUid}`);
+  assert.equal(superDoc.uid, existingUid);
+  assert.equal(superDoc.email, targetEmail);
+
+  // Verify D1 row has uppercase user_id_norm, lowercase auth_email, must_change_password=0
+  const d1Row = h.sqliteD1.rawDb
+    .prepare('SELECT uid, user_id_norm, auth_email, must_change_password FROM auth_user_state WHERE uid = ?')
+    .get(existingUid);
+  assert.equal(d1Row.uid, existingUid);
+  assert.equal(d1Row.user_id_norm, expectedUpperUserId);
+  assert.equal(d1Row.auth_email, targetEmail);
+  assert.equal(d1Row.must_change_password, 0);
+
+  // Login works with existing password and mixed-case email; mustChangePassword=false
+  const login = await h.req('POST', '/v1/auth/login', {
+    body: { userId: 'OmkarJankar1010@Gmail.com', password: originalPassword },
+    ip: '203.0.113.60',
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.json.uid, existingUid);
+  assert.equal(login.json.role, 'SUPER_ADMIN');
+  assert.equal(login.json.mustChangePassword, false);
+
+  // Second bootstrap attempt is permanently rejected
+  await assert.rejects(
+    () =>
+      bootstrapSuperAdminOnce({
+        firestore: h.firestore,
+        identity: h.identity,
+        d1Store: h.d1Store,
+        userId: targetEmail,
+        email: targetEmail,
+        linkExistingAuthUser: true,
+        nowMs: h.getNowMs(),
+      }),
+    /SUPER_ADMIN_ALREADY_BOOTSTRAPPED/,
+  );
+});
+
+test('Phase 33.1: Rollback NEVER deletes an existing Firebase Auth user on Firestore commit failure', async () => {
+  const h = await buildHarness();
+  const existingUid = 'precious_existing_uid';
+  h.identity.seedUser({
+    uid: existingUid,
+    email: 'omkarjankar1010@gmail.com',
+    password: 'KeepMe@Password123',
+    emailVerified: true,
+    disabled: false,
+    providerUserInfo: [{ providerId: 'password' }],
+  });
+
+  const failingFirestore = {
+    ...h.firestore,
+    async commitWrites() {
+      throw new Error('SIMULATED_FIRESTORE_FAILURE');
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      bootstrapSuperAdminOnce({
+        firestore: failingFirestore,
+        identity: h.identity,
+        d1Store: null,
+        userId: 'omkarjankar1010@gmail.com',
+        email: 'omkarjankar1010@gmail.com',
+        linkExistingAuthUser: true,
+        nowMs: h.getNowMs(),
+      }),
+    /SIMULATED_FIRESTORE_FAILURE/,
+  );
+
+  // Existing user MUST still exist and deleteUser MUST NOT have been called
+  assert.equal(h.identity.calls.deleteUser.length, 0);
+  assert.ok(h.identity.usersByUid.has(existingUid));
+});
+
+test('Phase 33.1: Rejects disabled, unverified, non-password, and Firestore/D1 conflicting accounts safely', async () => {
+  // 1. Disabled user
+  {
+    const h = await buildHarness();
+    h.identity.seedUser({
+      uid: 'u_disabled',
+      email: 'omkarjankar1010@gmail.com',
+      password: 'Valid@Password123',
+      emailVerified: true,
+      disabled: true,
+      providerUserInfo: [{ providerId: 'password' }],
+    });
+    await assert.rejects(
+      () =>
+        bootstrapSuperAdminOnce({
+          firestore: h.firestore,
+          identity: h.identity,
+          d1Store: h.d1Store,
+          userId: 'omkarjankar1010@gmail.com',
+          email: 'omkarjankar1010@gmail.com',
+          linkExistingAuthUser: true,
+        }),
+      /EXISTING_USER_DISABLED/,
+    );
+  }
+
+  // 2. Unverified user
+  {
+    const h = await buildHarness();
+    h.identity.seedUser({
+      uid: 'u_unverified',
+      email: 'omkarjankar1010@gmail.com',
+      password: 'Valid@Password123',
+      emailVerified: false,
+      disabled: false,
+      providerUserInfo: [{ providerId: 'password' }],
+    });
+    await assert.rejects(
+      () =>
+        bootstrapSuperAdminOnce({
+          firestore: h.firestore,
+          identity: h.identity,
+          d1Store: h.d1Store,
+          userId: 'omkarjankar1010@gmail.com',
+          email: 'omkarjankar1010@gmail.com',
+          linkExistingAuthUser: true,
+        }),
+      /EXISTING_USER_NOT_VERIFIED/,
+    );
+  }
+
+  // 3. Google-only user (no password provider)
+  {
+    const h = await buildHarness();
+    h.identity.seedUser({
+      uid: 'u_google_only',
+      email: 'omkarjankar1010@gmail.com',
+      password: '',
+      emailVerified: true,
+      disabled: false,
+      providerUserInfo: [{ providerId: 'google.com' }],
+    });
+    await assert.rejects(
+      () =>
+        bootstrapSuperAdminOnce({
+          firestore: h.firestore,
+          identity: h.identity,
+          d1Store: h.d1Store,
+          userId: 'omkarjankar1010@gmail.com',
+          email: 'omkarjankar1010@gmail.com',
+          linkExistingAuthUser: true,
+        }),
+      /PASSWORD_PROVIDER_REQUIRED/,
+    );
+  }
+
+  // 4. Firestore email index conflict
+  {
+    const h = await buildHarness();
+    h.identity.seedUser({
+      uid: 'u_conflict',
+      email: 'omkarjankar1010@gmail.com',
+      password: 'Valid@Password123',
+      emailVerified: true,
+      disabled: false,
+      providerUserInfo: [{ providerId: 'password' }],
+    });
+    h.firestore.seed('globalEmailIndex/omkarjankar1010_gmail_com', { ownerId: 'other_user' });
+    await assert.rejects(
+      () =>
+        bootstrapSuperAdminOnce({
+          firestore: h.firestore,
+          identity: h.identity,
+          d1Store: h.d1Store,
+          userId: 'omkarjankar1010@gmail.com',
+          email: 'omkarjankar1010@gmail.com',
+          linkExistingAuthUser: true,
+        }),
+      /FIRESTORE_EMAIL_INDEX_CONFLICT/,
+    );
+  }
+
+  // 5. D1 user state conflict
+  {
+    const h = await buildHarness();
+    h.identity.seedUser({
+      uid: 'u_d1_conflict',
+      email: 'omkarjankar1010@gmail.com',
+      password: 'Valid@Password123',
+      emailVerified: true,
+      disabled: false,
+      providerUserInfo: [{ providerId: 'password' }],
+    });
+    h.sqliteD1.rawDb
+      .prepare('INSERT INTO auth_user_state (uid, user_id_norm, auth_email, must_change_password, updated_at_ms) VALUES (?, ?, ?, 0, ?)')
+      .run('other_uid', 'OMKARJANKAR1010@GMAIL.COM', 'other@medstaff.test', h.getNowMs());
+    await assert.rejects(
+      () =>
+        bootstrapSuperAdminOnce({
+          firestore: h.firestore,
+          identity: h.identity,
+          d1Store: h.d1Store,
+          userId: 'omkarjankar1010@gmail.com',
+          email: 'omkarjankar1010@gmail.com',
+          linkExistingAuthUser: true,
+        }),
+      /D1_USER_STATE_CONFLICT/,
+    );
+  }
+
+  // 6. Existing Firestore users/{uid} profile conflict (never overwrite)
+  {
+    const h = await buildHarness();
+    h.identity.seedUser({
+      uid: 'u_profile_conflict',
+      email: 'omkarjankar1010@gmail.com',
+      password: 'Valid@Password123',
+      emailVerified: true,
+      disabled: false,
+      providerUserInfo: [{ providerId: 'password' }],
+    });
+    h.firestore.seed('users/u_profile_conflict', { uid: 'u_profile_conflict', role: 'EMPLOYEE' });
+    await assert.rejects(
+      () =>
+        bootstrapSuperAdminOnce({
+          firestore: h.firestore,
+          identity: h.identity,
+          d1Store: h.d1Store,
+          userId: 'omkarjankar1010@gmail.com',
+          email: 'omkarjankar1010@gmail.com',
+          linkExistingAuthUser: true,
+        }),
+      /EXISTING_FIRESTORE_PROFILE_CONFLICT/,
+    );
+  }
+});
+
 

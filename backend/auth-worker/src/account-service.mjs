@@ -1178,6 +1178,10 @@ export class AccountService {
 }
 
 // Protected one-time server-side bootstrap logic (NEVER exposed as a public HTTP route).
+// Supports either:
+//   - Creating a brand-new Firebase Auth user (linkExistingAuthUser = false, default)
+//   - Explicitly linking an existing verified Email/Password Firebase Auth user
+//     (linkExistingAuthUser = true; preserves UID & password, mustChangePassword = false)
 export async function bootstrapSuperAdminOnce({
   firestore,
   identity,
@@ -1185,6 +1189,7 @@ export async function bootstrapSuperAdminOnce({
   userId,
   email,
   displayName = 'Super Admin',
+  linkExistingAuthUser = false,
   nowMs = Date.now(),
 }) {
   const normalizedUserId = normalizeUserId(userId);
@@ -1198,18 +1203,102 @@ export async function bootstrapSuperAdminOnce({
     throw new Error('SUPER_ADMIN_ALREADY_BOOTSTRAPPED');
   }
 
-  const tempPassword = generateSecurePassword(20);
-  const created = await identity.createUser({
-    email: normalizedEmail,
-    password: tempPassword,
-    displayName,
-    disabled: false,
-  });
+  // Check existing Firestore email & User ID index conflicts before any Auth/write action
+  const eKey = emailIndexKey(normalizedEmail);
+  const uKey = userIdIndexKey(normalizedUserId);
+  const [adminEmailDup, globalEmailDup, adminUserDup, globalUserDup] = await Promise.all([
+    firestore.getDoc(`adminEmailIndex/${eKey}`),
+    firestore.getDoc(`globalEmailIndex/${eKey}`),
+    firestore.getDoc(`adminUserIdIndex/${uKey}`),
+    firestore.getDoc(`globalUserIdIndex/${uKey}`),
+  ]);
+  if (adminEmailDup || globalEmailDup) {
+    throw new Error('FIRESTORE_EMAIL_INDEX_CONFLICT');
+  }
+  if (adminUserDup || globalUserDup) {
+    throw new Error('FIRESTORE_USER_ID_INDEX_CONFLICT');
+  }
 
-  const uid = created.uid;
+  // Check D1 conflict if d1Store is supplied
+  if (d1Store) {
+    const existingD1ById = await d1Store.getUserStateByUserIdNorm(normalizedUserId);
+    if (existingD1ById) {
+      throw new Error('D1_USER_STATE_CONFLICT');
+    }
+  }
+
+  let uid;
+  let createdNewUser = false;
+  let tempPassword = null;
+  let mustChangePassword = false;
+
+  if (linkExistingAuthUser) {
+    if (typeof identity.lookupUserByEmail !== 'function') {
+      throw new Error('IDENTITY_LOOKUP_NOT_SUPPORTED');
+    }
+    const existingUser = await identity.lookupUserByEmail(normalizedEmail);
+    if (!existingUser || !existingUser.localId) {
+      throw new Error('EXISTING_USER_NOT_FOUND');
+    }
+    if (normalizeEmail(existingUser.email) !== normalizedEmail) {
+      throw new Error('EXISTING_USER_EMAIL_MISMATCH');
+    }
+    if (existingUser.disabled === true) {
+      throw new Error('EXISTING_USER_DISABLED');
+    }
+    if (existingUser.emailVerified !== true) {
+      throw new Error('EXISTING_USER_NOT_VERIFIED');
+    }
+    const hasPasswordProvider =
+      (Array.isArray(existingUser.providerUserInfo) &&
+        existingUser.providerUserInfo.some((p) => p?.providerId === 'password')) ||
+      Boolean(existingUser.passwordHash);
+    if (!hasPasswordProvider) {
+      throw new Error('PASSWORD_PROVIDER_REQUIRED');
+    }
+
+    uid = existingUser.localId;
+    createdNewUser = false;
+    tempPassword = null;
+    mustChangePassword = false;
+
+    // Verify no pre-existing Firestore profile or D1 row for this UID (never overwrite)
+    const [existingSuperDoc, existingUserDoc] = await Promise.all([
+      firestore.getDoc(`superAdmins/${uid}`),
+      firestore.getDoc(`users/${uid}`),
+    ]);
+    if (existingSuperDoc || existingUserDoc) {
+      throw new Error('EXISTING_FIRESTORE_PROFILE_CONFLICT');
+    }
+    if (d1Store) {
+      const existingD1ByUid = await d1Store.getUserStateByUid(uid);
+      if (existingD1ByUid) {
+        throw new Error('D1_USER_STATE_CONFLICT');
+      }
+    }
+  } else {
+    // Reject silently attaching to an existing account without explicit opt-in
+    if (typeof identity.lookupUserByEmail === 'function') {
+      const alreadyExists = await identity.lookupUserByEmail(normalizedEmail);
+      if (alreadyExists) {
+        throw new Error('EXISTING_USER_LINK_OPT_IN_REQUIRED');
+      }
+    }
+    tempPassword = generateSecurePassword(20);
+    const created = await identity.createUser({
+      email: normalizedEmail,
+      password: tempPassword,
+      displayName,
+      disabled: false,
+    });
+    uid = created.uid;
+    createdNewUser = true;
+    mustChangePassword = true;
+  }
+
   const nowIso = new Date(nowMs);
   try {
-    // Atomic precondition: create lock document ONLY if absent
+    // Atomic preconditions: create lock + Super Admin profile + User binding ONLY if absent
     await firestore.commitWrites([
       {
         type: 'set',
@@ -1218,7 +1307,7 @@ export async function bootstrapSuperAdminOnce({
         data: {
           initialized: true,
           superAdminUid: uid,
-          bootstrapMethod: 'CLI_BOOTSTRAP',
+          bootstrapMethod: createdNewUser ? 'CLI_BOOTSTRAP' : 'CLI_LINK_EXISTING',
           lockedAt: nowIso,
         },
       },
@@ -1257,21 +1346,25 @@ export async function bootstrapSuperAdminOnce({
         uid,
         userIdNorm: normalizedUserId,
         authEmail: normalizedEmail,
-        mustChangePassword: true,
+        mustChangePassword,
         nowMs,
       });
     }
   } catch (err) {
-    await identity.deleteUser(uid).catch(() => {});
+    // CRITICAL ROLLBACK SAFETY: NEVER delete a pre-existing Firebase Auth user
+    if (createdNewUser) {
+      await identity.deleteUser(uid).catch(() => {});
+    }
     throw err;
   }
 
-  // Return one-time credentials to CLI caller ONLY (never logged).
+  // Return details to CLI caller ONLY (never logged inside Worker).
   return {
     uid,
     userId: normalizedUserId,
     email: normalizedEmail,
     initialPassword: tempPassword,
-    mustChangePassword: true,
+    mustChangePassword,
+    linkedExistingUser: !createdNewUser,
   };
 }

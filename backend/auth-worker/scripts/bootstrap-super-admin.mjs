@@ -12,6 +12,9 @@
 //   SUPER_ADMIN_EMAIL
 // Optional:
 //   SUPER_ADMIN_DISPLAY_NAME        (defaults to "Super Admin")
+//   LINK_EXISTING_SUPER_ADMIN=YES   (required opt-in to link an existing verified
+//                                    Email/Password Firebase Auth user; preserves UID &
+//                                    password and sets must_change_password = 0)
 //   BOOTSTRAP_CONFIRM=YES           (required safety guard against accidental runs)
 
 import { normalizeEmail, normalizeUserId } from '../src/constants.mjs';
@@ -62,6 +65,7 @@ async function main() {
   const userId = process.env.SUPER_ADMIN_USER_ID.trim();
   const email = process.env.SUPER_ADMIN_EMAIL.trim();
   const displayName = (process.env.SUPER_ADMIN_DISPLAY_NAME || 'Super Admin').trim();
+  const linkExistingAuthUser = process.env.LINK_EXISTING_SUPER_ADMIN === 'YES';
 
   const getAccessToken = () =>
     getGoogleAccessToken({ serviceAccountEmail, privateKeyPem });
@@ -77,11 +81,8 @@ async function main() {
     getAccessToken,
   });
 
-  // Note: Worker's D1 auth_user_state pointer is also populated lazily on first login ONLY if
-  // resolved; because Super Admin is not in adminUserIdIndex/globalUserIdIndex, after running
-  // this script insert the returned uid/userId/email row into D1 via wrangler d1 execute:
-  //   INSERT INTO auth_user_state (uid, user_id_norm, auth_email, must_change_password, updated_at_ms)
-  //   VALUES ('<UID>', '<USER_ID>', '<EMAIL>', 1, <EPOCH_MS>);
+  // Does NOT execute D1 writes automatically; prints the exact SQL for manual
+  // execution in Cloudflare D1 Console for medstaff-auth-state.
   const result = await bootstrapSuperAdminOnce({
     firestore,
     identity,
@@ -89,31 +90,50 @@ async function main() {
     userId,
     email,
     displayName,
+    linkExistingAuthUser,
   });
 
   const sqlEscape = (value) => String(value).replace(/'/g, "''");
   const d1UserIdNorm = normalizeUserId(result.userId);
   const d1AuthEmail = normalizeEmail(result.email);
+  const mustChangeFlag = result.mustChangePassword ? 1 : 0;
   const nowEpochMs = Date.now();
   const d1InsertSql =
     `INSERT INTO auth_user_state (uid, user_id_norm, auth_email, must_change_password, updated_at_ms)\n` +
-    `VALUES ('${sqlEscape(result.uid)}', '${sqlEscape(d1UserIdNorm)}', '${sqlEscape(d1AuthEmail)}', 1, ${nowEpochMs});`;
+    `VALUES ('${sqlEscape(result.uid)}', '${sqlEscape(d1UserIdNorm)}', '${sqlEscape(d1AuthEmail)}', ${mustChangeFlag}, ${nowEpochMs});`;
 
-  console.log('=== SUPER ADMIN BOOTSTRAPPED SUCCESSFULLY ===');
-  console.log(`UID:                 ${result.uid}`);
-  console.log(`User ID (uppercase): ${d1UserIdNorm}`);
-  console.log(`Email (lowercase):   ${d1AuthEmail}`);
-  console.log(`Initial Password:    ${result.initialPassword}`);
+  console.log(
+    result.linkedExistingUser
+      ? '=== EXISTING SUPER ADMIN LINKED SUCCESSFULLY ==='
+      : '=== SUPER ADMIN BOOTSTRAPPED SUCCESSFULLY ===',
+  );
+  console.log(`UID:                  ${result.uid}`);
+  console.log(`User ID (uppercase):  ${d1UserIdNorm}`);
+  console.log(`Email (lowercase):    ${d1AuthEmail}`);
+  console.log(`Linked Existing User: ${result.linkedExistingUser}`);
+  if (result.linkedExistingUser) {
+    console.log('Password:             PRESERVED (existing Firebase Auth password unchanged)');
+  } else {
+    console.log(`Initial Password:     ${result.initialPassword}`);
+  }
   console.log(`Must Change On Login: ${result.mustChangePassword}`);
   console.log('');
   console.log('=== MANUAL CLOUDFLARE D1 CONSOLE SQL (NOT EXECUTED AUTOMATICALLY) ===');
   console.log(d1InsertSql);
   console.log('');
   console.log('SECURITY NOTICE:');
-  console.log('1. Save the initial password immediately and clear your terminal history.');
+  if (!result.linkedExistingUser) {
+    console.log('1. Save the initial password immediately and clear your terminal history.');
+  } else {
+    console.log('1. Clear your terminal history and remove any temporary service-account key file.');
+  }
   console.log('2. Execute the SQL above in Cloudflare D1 Console for medstaff-auth-state.');
   console.log('   (user_id_norm MUST be UPPERCASE; auth_email MUST be lowercase.)');
-  console.log('3. Sign in on Android and complete the forced password change immediately.');
+  console.log(
+    result.mustChangePassword
+      ? '3. Sign in on Android and complete the forced password change immediately.'
+      : '3. Sign in on Android using your existing Firebase Authentication password.',
+  );
   console.log('4. This script is permanently locked by /platformConfig/superAdminLock.');
 }
 
