@@ -1,0 +1,6 @@
+{
+  "name": "MedStaff HRMS",
+  "description": "Multi-hospital HRMS foundation with clean architecture, Cloud Firestore, offline persistence, and English/Marathi support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

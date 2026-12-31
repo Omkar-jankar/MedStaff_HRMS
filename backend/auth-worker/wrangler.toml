@@ -1,0 +1,28 @@
+name = "medstaff-hrms-auth-worker"
+main = "src/index.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# Cloudflare Workers Free + D1 Free configuration ONLY.
+# Do NOT enable paid usage models or store secrets in this file.
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0733329842"
+FIREBASE_DATABASE_ID = "ai-studio-android-medstaff-c1fce70a-8d53-4d75-a73d-6c4ab59f393a"
+OTP_DELIVERY_MODE = "NOT_CONFIGURED"
+ALLOWED_ORIGINS = ""
+
+# Replace database_id ONLY after creating your free D1 database with:
+#   npx wrangler d1 create medstaff-auth-state
+[[d1_databases]]
+binding = "DB"
+database_name = "medstaff-auth-state"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Required secrets (set ONLY via `npx wrangler secret put <NAME>`):
+# - FIREBASE_SERVICE_ACCOUNT_EMAIL
+# - FIREBASE_PRIVATE_KEY            (PKCS#8 PEM private key; escaped \n supported)
+# - FIREBASE_WEB_API_KEY            (Firebase Auth Identity Toolkit REST API key)
+# Optional secret (for future OTP delivery provider integration):
+# - OTP_WEBHOOK_URL / OTP_API_KEY   (NOT_CONFIGURED by default)

@@ -1,0 +1,1223 @@
+{
+  "entities": {
+    "SuperAdminMarker": {
+      "title": "Super Admin Registry Entry",
+      "description": "Server-provisioned marker document granting platform-wide multi-hospital management privileges. Never writable from client SDKs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the Super Admin." },
+        "active": { "type": "boolean", "description": "Whether Super Admin access is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["uid", "active", "createdAt"]
+    },
+    "Hospital": {
+      "title": "Hospital Tenant",
+      "description": "Independent hospital tenant record. No hospital branches.",
+      "type": "object",
+      "properties": {
+        "hospitalCode": { "type": "string", "description": "Unique uppercase tenant code (2-32 chars)." },
+        "name": { "type": "string", "description": "Official hospital name (2-120 chars)." },
+        "registrationNumber": { "type": "string", "description": "Unique government/clinical registration ID." },
+        "hospitalType": { "type": "string", "enum": ["GOVERNMENT", "PRIVATE", "TRUST", "OTHER"] },
+        "email": { "type": "string" },
+        "officialMobile": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string", "description": "Hospital city." },
+        "district": { "type": "string" },
+        "state": { "type": "string", "description": "Hospital state." },
+        "pinCode": { "type": "string" },
+        "logoUri": { "type": "string", "description": "Optional Photo Picker URI or HTTPS URL." },
+        "contactPerson": { "type": "string" },
+        "registrationDateIso": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "SUSPENDED"] },
+        "timezone": { "type": "string", "description": "IANA timezone ID (e.g., Asia/Kolkata)." },
+        "active": { "type": "boolean", "description": "Synchronized with status == ACTIVE." },
+        "adminUids": { "type": "array", "description": "Bounded list (<=20) of Firebase Auth UIDs assigned as Hospital Admin or HR." },
+        "primaryAdminUid": { "type": "string" },
+        "primaryAdminUserId": { "type": "string" },
+        "primaryAdminName": { "type": "string" },
+        "primaryAdminEmail": { "type": "string" },
+        "primaryAdminMobile": { "type": "string" },
+        "primaryAdminStatus": { "type": "string", "enum": ["PENDING_BACKEND", "ACTIVE", "INACTIVE", "RESET_REQUIRED"] },
+        "mustChangePasswordOnFirstLogin": { "type": "boolean" },
+        "activeSubscriptionId": { "type": "string" },
+        "subscriptionPlanId": { "type": "string" },
+        "subscriptionPlanName": { "type": "string" },
+        "subscriptionStatus": { "type": "string", "enum": ["TRIAL", "ACTIVE", "EXPIRED", "SUSPENDED", "CANCELLED", "PENDING"] },
+        "subscriptionStartAt": { "type": "string", "format": "date-time" },
+        "subscriptionExpiryAt": { "type": "string", "format": "date-time" },
+        "subscriptionCancelEffectiveAt": { "type": "string", "format": "date-time" },
+        "createdByUid": { "type": "string", "description": "Immutable UID of the Super Admin who created the hospital." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["hospitalCode", "name", "city", "state", "timezone", "active", "adminUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "UserAccount": {
+      "title": "User Account & RBAC Profile",
+      "description": "Authoritative server-controlled role and hospitalId binding for an authenticated user. Users cannot modify their own role or hospitalId.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID (matches document ID)." },
+        "email": { "type": "string", "description": "Verified account email address." },
+        "displayName": { "type": "string", "description": "Full display name." },
+        "hospitalId": { "type": "string", "description": "Isolated tenant HospitalId (empty only for SUPER_ADMIN)." },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "HOSPITAL_ADMIN", "HR_MANAGER", "EMPLOYEE"] },
+        "employeeId": { "type": "string", "description": "Optional linked employee document ID within hospitalId." },
+        "preferredLanguage": { "type": "string", "enum": ["en", "mr"], "description": "UI language preference (English or Marathi)." },
+        "fcmTokens": { "type": "array", "description": "Bounded list (<=5) of FCM device registration tokens." },
+        "active": { "type": "boolean", "description": "Whether account access is enabled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["uid", "email", "displayName", "role", "preferredLanguage", "active", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Hospital Department",
+      "description": "Department scoped strictly to a single hospital tenant. Never deletable; deactivate to preserve history.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "normalizedCode": { "type": "string" },
+        "description": { "type": "string" },
+        "headEmployeeId": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "code", "name", "active", "createdAt", "updatedAt"]
+    },
+    "Designation": {
+      "title": "Staff Designation",
+      "description": "Job title or clinical designation scoped strictly to a single department within a hospital tenant. Never deletable.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "normalizedName": { "type": "string" },
+        "normalizedCode": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "description": { "type": "string" },
+        "gradeLevel": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "code", "title", "departmentId", "gradeLevel", "active", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee Record",
+      "description": "Employee master record containing PII, isolated by hospitalId and linked userId. Permanent deletion is forbidden; deactivate and rehire instead.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "userId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "fullName": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "designationId": { "type": "string" },
+        "employmentStatus": { "type": "string", "enum": ["ACTIVE", "ON_LEAVE", "SUSPENDED", "RESIGNED", "TERMINATED"] },
+        "joiningDateIso": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "mobileNormalized": { "type": "string" },
+        "emailLower": { "type": "string" },
+        "dateOfBirthIso": { "type": "string" },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] },
+        "address": { "type": "string" },
+        "employmentType": { "type": "string", "enum": ["PERMANENT", "CONTRACT"] },
+        "profilePhotoLocalUri": { "type": "string" },
+        "profilePhotoUploadStatus": { "type": "string", "enum": ["NONE", "PENDING_STORAGE"] },
+        "salaryStructureRef": { "type": "string" },
+        "provisioningStatus": { "type": "string", "enum": ["PENDING_BACKEND", "ACTIVE", "INACTIVE", "RESET_REQUIRED"] },
+        "loginActive": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "rejoinedAtIso": { "type": "string" },
+        "rehireHistory": { "type": "array", "description": "Bounded list (<=20) of immutable rehire history strings." },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "userId", "employeeCode", "fullName", "departmentId", "designationId", "employmentStatus", "joiningDateIso", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "Attendance Entry",
+      "description": "Daily check-in/check-out record with idempotency key for offline-safe sync.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "userId": { "type": "string" },
+        "attendanceDateIso": { "type": "string" },
+        "shiftId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "HALF_DAY", "ON_LEAVE", "HOLIDAY"] },
+        "checkInAt": { "type": "string", "format": "date-time" },
+        "checkOutAt": { "type": "string", "format": "date-time" },
+        "clientOperationId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "userId", "attendanceDateIso", "status", "clientOperationId", "createdAt", "updatedAt"]
+    },
+    "LeaveRequest": {
+      "title": "Leave Request",
+      "description": "Employee leave application with terminal state lock after approval/rejection/cancellation.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "userId": { "type": "string" },
+        "leaveType": { "type": "string", "enum": ["CASUAL", "SICK", "EARNED", "MATERNITY", "PATERNITY", "UNPAID"] },
+        "startDateIso": { "type": "string" },
+        "endDateIso": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] },
+        "reviewedByUid": { "type": "string" },
+        "reviewNote": { "type": "string" },
+        "clientOperationId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "userId", "leaveType", "startDateIso", "endDateIso", "reason", "status", "clientOperationId", "createdAt", "updatedAt"]
+    },
+    "Shift": {
+      "title": "Shift Schedule",
+      "description": "Duty shift definition and timing scoped to a single hospital.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "name": { "type": "string" },
+        "shiftCode": { "type": "string" },
+        "startTimeLocal": { "type": "string" },
+        "endTimeLocal": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "overnight": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "name", "shiftCode", "startTimeLocal", "endTimeLocal", "overnight", "active", "createdAt", "updatedAt"]
+    },
+    "PayrollRecord": {
+      "title": "Payroll Record",
+      "description": "Sensitive monthly payroll snapshot with strict admin/self read isolation and terminal lock when PAID or LOCKED.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "userId": { "type": "string" },
+        "periodMonth": { "type": "string" },
+        "basicPayPaise": { "type": "integer" },
+        "allowancesPaise": { "type": "integer" },
+        "deductionsPaise": { "type": "integer" },
+        "netPayPaise": { "type": "integer" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAFT", "APPROVED", "PAID", "LOCKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "userId", "periodMonth", "basicPayPaise", "allowancesPaise", "deductionsPaise", "netPayPaise", "currency", "status", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "Notification Entry",
+      "description": "Targeted user notification record prepared for in-app alerts and FCM delivery tracking.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["ATTENDANCE", "LEAVE", "SHIFT", "PAYROLL", "SYSTEM", "PROBATION_REVIEW_UPCOMING", "CONFIRMATION_DUE", "PROBATION_EXTENDED", "EMPLOYEE_CONFIRMED", "JOINING_CHECKLIST_PENDING", "SHIFT_ASSIGNED", "SHIFT_TIMING_CHANGED", "SHIFT_REASSIGNED", "SHIFT_CANCELLED", "UPCOMING_SHIFT", "HOLIDAY_ADDED", "HOLIDAY_UPDATED", "UPCOMING_HOLIDAY", "WEEKLY_OFF_CHANGED", "ROTATIONAL_WEEKLY_OFF_UPDATED"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "userId", "title", "body", "category", "read", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Immutable Audit Log",
+      "description": "Append-only compliance record tracking security-relevant actions inside a hospital tenant.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "clientOperationId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "actorUid", "action", "entityType", "entityId", "summary", "clientOperationId", "createdAt"]
+    },
+    "SuperAdminLock": {
+      "title": "Single Super Admin Bootstrap Lock",
+      "description": "Permanent server-written lock preventing duplicate Super Admin creation.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "superAdminUid": { "type": "string" },
+        "bootstrapMethod": { "type": "string" },
+        "lockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "superAdminUid", "bootstrapMethod", "lockedAt"]
+    },
+    "PlatformAuditLog": {
+      "title": "Platform Security & Auth Audit Log",
+      "description": "Immutable append-only record of Super Admin authentication, session, and security events.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorIdentifierMasked": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["BOOTSTRAP_LOCKED", "LOGIN_SUCCESS", "LOGIN_FAILED", "ACCOUNT_LOCKED", "UNAUTHORIZED_ACCESS", "SESSION_CREATED", "SESSION_EXPIRED", "SESSION_REVALIDATED", "LOGOUT", "SECURITY_ALERT_ACKNOWLEDGED", "RECOVERY_REQUESTED", "HOSPITAL_CREATED", "HOSPITAL_UPDATED", "HOSPITAL_ACTIVATED", "HOSPITAL_DEACTIVATED", "HOSPITAL_SUSPENDED", "HOSPITAL_ADMIN_CREATED", "HOSPITAL_ADMIN_ACTIVATED", "HOSPITAL_ADMIN_DEACTIVATED", "HOSPITAL_ADMIN_RESET_REQUESTED", "SUBSCRIPTION_PLAN_CREATED", "SUBSCRIPTION_PLAN_UPDATED", "SUBSCRIPTION_PLAN_DEACTIVATED", "SUBSCRIPTION_ASSIGNED", "SUBSCRIPTION_ACTIVATED", "SUBSCRIPTION_SUSPENDED", "SUBSCRIPTION_RENEWED", "SUBSCRIPTION_EXTENDED", "SUBSCRIPTION_CANCELLED", "SUBSCRIPTION_MARKED_EXPIRED", "SUBSCRIPTION_WARNING_CONFIG_UPDATED", "SUBSCRIPTION_EXPIRY_REFRESHED", "JOINING_RECORD_CREATED", "JOINING_RECORD_UPDATED", "JOINING_CHECKLIST_UPDATED", "PROBATION_STARTED", "PROBATION_REVIEWED", "PROBATION_EXTENDED", "EMPLOYEE_CONFIRMED"] },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "DENIED", "LOCKED", "INFO"] },
+        "reasonCode": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "hospitalId": { "type": "string" },
+        "subscriptionId": { "type": "string" },
+        "previousStatus": { "type": "string" },
+        "newStatus": { "type": "string" },
+        "clientOperationId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorIdentifierMasked", "eventType", "outcome", "reasonCode", "clientOperationId", "createdAt"]
+    },
+    "SecurityAlert": {
+      "title": "Platform Security Alert",
+      "description": "Server-generated security warning visible exclusively to the verified Super Admin.",
+      "type": "object",
+      "properties": {
+        "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "category": { "type": "string" },
+        "message": { "type": "string" },
+        "acknowledged": { "type": "boolean" },
+        "acknowledgedByUid": { "type": "string" },
+        "acknowledgedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["severity", "category", "message", "acknowledged", "createdAt", "updatedAt"]
+    },
+    "SuperAdminSession": {
+      "title": "Super Admin Active Session",
+      "description": "Tracks active authenticated session expiration and revocation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "authMethod": { "type": "string", "enum": ["GOOGLE_SIGN_IN", "TRUSTED_BACKEND"] },
+        "revoked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "lastValidatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "authMethod", "revoked", "createdAt", "expiresAt", "lastValidatedAt"]
+    },
+    "EmployeeDocument": {
+      "title": "Employee Document Metadata",
+      "description": "Tenant-isolated employee document metadata only (masked numbers, no raw Aadhaar/PAN, no Base64 file bytes, no raw device paths). Archival replaces permanent deletion.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "employeeUserId": { "type": "string" },
+        "category": { "type": "string", "enum": ["AADHAAR_CARD", "PAN_CARD", "PASSPORT", "DRIVING_LICENSE", "EDUCATION_CERTIFICATES", "EXPERIENCE_CERTIFICATES", "JOINING_LETTER", "APPOINTMENT_LETTER", "OFFER_LETTER", "ADDRESS_PROOF", "BANK_DETAILS_DOCUMENT", "MEDICAL_CERTIFICATE", "OTHER_DOCUMENTS"] },
+        "title": { "type": "string" },
+        "maskedDocumentNumber": { "type": "string" },
+        "issueDateIso": { "type": "string" },
+        "expiryDateIso": { "type": "string" },
+        "uploadedDateIso": { "type": "string" },
+        "uploadedByUid": { "type": "string" },
+        "uploadedByLabel": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED", "ARCHIVED"] },
+        "verificationRemarks": { "type": "string" },
+        "verifiedByUid": { "type": "string" },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "storageStatus": { "type": "string", "enum": ["NONE", "PENDING_STORAGE"] },
+        "fileName": { "type": "string" },
+        "fileExtension": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "employeeCode", "employeeName", "employeeUserId", "category", "title", "uploadedDateIso", "uploadedByUid", "uploadedByLabel", "verificationStatus", "storageStatus", "archived", "createdAt", "updatedAt"]
+    },
+    "DocumentVerificationHistory": {
+      "title": "Document Verification History Entry",
+      "description": "Immutable append-only history of document creation, verification, rejection, and archival transitions.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "documentId": { "type": "string" },
+        "previousStatus": { "type": "string" },
+        "newStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED", "ARCHIVED"] },
+        "remarks": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string", "enum": ["SUPER_ADMIN", "HOSPITAL_ADMIN", "HR_MANAGER"] },
+        "actorLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "documentId", "previousStatus", "newStatus", "actorUid", "actorRole", "actorLabel", "createdAt"]
+    },
+    "EmployeeIdCard": {
+      "title": "Digital Employee ID Card",
+      "description": "Opaque QR verification token record for CR80 digital employee ID cards. Zero Aadhaar, PAN, salary, or sensitive PII in QR payloads; public verification backend is NOT_CONFIGURED on Spark Free Plan.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeUserId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "verificationToken": { "type": "string" },
+        "qrPayload": { "type": "string" },
+        "cardStatus": { "type": "string", "enum": ["ACTIVE", "REVOKED", "EXPIRED"] },
+        "qrVerificationState": { "type": "string", "enum": ["NOT_CONFIGURED", "VERIFIED_BACKEND"] },
+        "issuedAtIso": { "type": "string" },
+        "validUntilIso": { "type": "string" },
+        "issuedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "employeeUserId", "employeeCode", "verificationToken", "qrPayload", "cardStatus", "qrVerificationState", "issuedAtIso", "issuedByUid", "createdAt", "updatedAt"]
+    },
+    "JoiningRecord": {
+      "title": "Employee Joining Record",
+      "description": "Canonical joining record keyed by employeeId to prevent duplicates; linked to existing Employee ID and Phase 9 documents.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "joiningDateIso": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "designationId": { "type": "string" },
+        "employmentType": { "type": "string", "enum": ["PERMANENT", "CONTRACT"] },
+        "reportingManagerId": { "type": "string" },
+        "reportingManagerName": { "type": "string" },
+        "probationApplicable": { "type": "boolean" },
+        "joiningStatus": { "type": "string", "enum": ["PENDING", "IN_PROGRESS", "COMPLETED", "ON_HOLD"] },
+        "joiningRemarks": { "type": "string" },
+        "checklistTotalCount": { "type": "integer" },
+        "checklistCompletedCount": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "employeeCode", "employeeName", "joiningDateIso", "departmentId", "designationId", "employmentType", "probationApplicable", "joiningStatus", "checklistTotalCount", "checklistCompletedCount", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ProbationPolicy": {
+      "title": "Hospital Probation Policy",
+      "description": "Hospital Admin configurable probation duration, extension limits, reminder days, and review requirement.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "probationApplicable": { "type": "boolean" },
+        "defaultDurationMonths": { "type": "integer" },
+        "maxExtensionMonths": { "type": "integer" },
+        "maxExtensionCount": { "type": "integer" },
+        "reminderDaysBeforeConfirmation": { "type": "integer" },
+        "reviewRequiredBeforeConfirmation": { "type": "boolean" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "probationApplicable", "defaultDurationMonths", "maxExtensionMonths", "maxExtensionCount", "reminderDaysBeforeConfirmation", "reviewRequiredBeforeConfirmation", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ProbationRecord": {
+      "title": "Employee Probation Record",
+      "description": "Employee probation state with immutable original dates, never auto-confirmed or auto-extended; terminal lock once CONFIRMED.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "designationId": { "type": "string" },
+        "employmentType": { "type": "string", "enum": ["PERMANENT", "CONTRACT"] },
+        "probationStartDateIso": { "type": "string" },
+        "originalDurationMonths": { "type": "integer" },
+        "expectedConfirmationDateIso": { "type": "string" },
+        "currentExpectedConfirmationDateIso": { "type": "string" },
+        "status": { "type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "CONFIRMATION_DUE", "EXTENDED", "CONFIRMED", "NOT_APPLICABLE"] },
+        "extensionCount": { "type": "integer" },
+        "currentExtensionMonths": { "type": "integer" },
+        "totalExtensionMonths": { "type": "integer" },
+        "lastReviewDateIso": { "type": "string" },
+        "nextReviewDateIso": { "type": "string" },
+        "finalConfirmationDateIso": { "type": "string" },
+        "confirmationLetterDocumentId": { "type": "string" },
+        "confirmationLetterTitle": { "type": "string" },
+        "remarks": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "employeeId", "employeeCode", "employeeName", "departmentId", "designationId", "employmentType", "probationStartDateIso", "originalDurationMonths", "expectedConfirmationDateIso", "currentExpectedConfirmationDateIso", "status", "extensionCount", "currentExtensionMonths", "totalExtensionMonths", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "JoiningProbationStats": {
+      "title": "Non-PII Joining & Probation Aggregate Stats",
+      "description": "Six aggregate integer counts readable by Super Admin without exposing employee PII.",
+      "type": "object",
+      "properties": {
+        "totalNewJoinings": { "type": "integer" },
+        "joiningChecklistPending": { "type": "integer" },
+        "employeesOnProbation": { "type": "integer" },
+        "confirmationDue": { "type": "integer" },
+        "probationExtended": { "type": "integer" },
+        "confirmedEmployees": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalNewJoinings", "joiningChecklistPending", "employeesOnProbation", "confirmationDue", "probationExtended", "confirmedEmployees", "updatedAt"]
+    },
+    "ShiftHistoryEntry": {
+      "title": "Immutable Shift History Entry",
+      "description": "Append-only history log recording shift creation, updates, activation, deactivation, timing, break, and attendance rule changes.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "shiftId": { "type": "string" },
+        "action": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "actorLabel": { "type": "string" },
+        "previousValues": { "type": "string" },
+        "newValues": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "shiftId", "action", "actorUid", "actorRole", "actorLabel", "createdAt"]
+    },
+    "ShiftAggregateStats": {
+      "title": "Non-PII Shift Aggregate Stats",
+      "description": "Four integer shift counts readable by Super Admin without exposing hospital employee details.",
+      "type": "object",
+      "properties": {
+        "totalShifts": { "type": "integer" },
+        "activeShifts": { "type": "integer" },
+        "inactiveShifts": { "type": "integer" },
+        "departmentCountWithShifts": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalShifts", "activeShifts", "inactiveShifts", "departmentCountWithShifts", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/superAdmins/{uid}": {
+      "schema": { "$ref": "#/entities/SuperAdminMarker" },
+      "description": "Server-managed Super Admin registry. Client writes are prohibited."
+    },
+    "/hospitals/{hospitalId}": {
+      "schema": { "$ref": "#/entities/Hospital" },
+      "description": "Independent hospital tenant registry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authoritative user account, role, and hospitalId binding."
+    },
+    "/hospitals/{hospitalId}/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Departments strictly isolated under each hospitalId."
+    },
+    "/hospitals/{hospitalId}/designations/{designationId}": {
+      "schema": { "$ref": "#/entities/Designation" },
+      "description": "Designations strictly isolated under each hospitalId."
+    },
+    "/hospitals/{hospitalId}/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Employee master records (PII protected) isolated per hospitalId."
+    },
+    "/hospitals/{hospitalId}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Employee attendance logs with idempotency keys for safe offline sync."
+    },
+    "/hospitals/{hospitalId}/leave/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Leave applications with terminal state locking."
+    },
+    "/hospitals/{hospitalId}/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/Shift" },
+      "description": "Hospital shift schedules."
+    },
+    "/hospitals/{hospitalId}/payroll/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollRecord" },
+      "description": "Restricted payroll records locked once PAID or LOCKED."
+    },
+    "/hospitals/{hospitalId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User-targeted hospital notifications (FCM ready)."
+    },
+    "/hospitals/{hospitalId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit log per hospital."
+    },
+    "/platformConfig/{docId}": {
+      "schema": { "$ref": "#/entities/SuperAdminLock" },
+      "description": "Server-only permanent single-Super-Admin bootstrap lock and platform aggregates."
+    },
+    "/platformAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/PlatformAuditLog" },
+      "description": "Append-only immutable authentication, session, and security audit trail."
+    },
+    "/securityAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SecurityAlert" },
+      "description": "Security alerts readable and acknowledgeable exclusively by Super Admin."
+    },
+    "/superAdminSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/SuperAdminSession" },
+      "description": "Super Admin session tracking with expiry and explicit revocation."
+    },
+    "/hospitalRegIndex/{regKey}": {
+      "schema": { "type": "object" },
+      "description": "Global uniqueness lock preventing duplicate hospital registration numbers."
+    },
+    "/hospitalAdminIndex/{hospitalId}": {
+      "schema": { "type": "object" },
+      "description": "Enforces exactly one initial Hospital Admin per hospital (never stores passwords)."
+    },
+    "/adminUserIdIndex/{userIdKey}": {
+      "schema": { "type": "object" },
+      "description": "Global uniqueness lock preventing duplicate Hospital Admin User IDs."
+    },
+    "/adminEmailIndex/{emailKey}": {
+      "schema": { "type": "object" },
+      "description": "Global uniqueness lock preventing duplicate Hospital Admin emails."
+    },
+    "/subscriptionPlans/{planId}": {
+      "schema": { "type": "object" },
+      "description": "Dynamically configurable subscription plans managed strictly by Super Admin."
+    },
+    "/hospitals/{hospitalId}/subscriptions/{subscriptionId}": {
+      "schema": { "type": "object" },
+      "description": "Tenant-isolated hospital subscriptions with server-validated price/currency snapshots."
+    },
+    "/hospitals/{hospitalId}/subscriptionHistory/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only subscription lifecycle and status change history."
+    },
+    "/platformSettings/subscriptionConfig": {
+      "schema": { "type": "object" },
+      "description": "Super Admin configurable default expiry warning thresholds and overlap policy."
+    },
+    "/platformSettings/authSecurityConfig": {
+      "schema": { "type": "object" },
+      "description": "Super Admin configurable login lockout, rate limits, session TTL, OTP policy, password strength rules, and Google Sign-In toggle (defaults to false)."
+    },
+    "/hospitals/{hospitalId}/hrAccounts/{hrId}": {
+      "schema": { "type": "object" },
+      "description": "Hospital-isolated HR accounts with configurable granular permissions (default least-privilege all false). Never stores passwords, hashes, OTPs, or tokens; never deletable."
+    },
+    "/globalUserIdIndex/{userIdKey}": {
+      "schema": { "type": "object" },
+      "description": "Cross-role immutable uniqueness lock preventing duplicate User IDs across Super Admin, Hospital Admin, HR, and Employee."
+    },
+    "/globalMobileIndex/{mobileKey}": {
+      "schema": { "type": "object" },
+      "description": "Cross-role immutable uniqueness lock preventing duplicate normalized Indian mobile numbers (+91XXXXXXXXXX)."
+    },
+    "/globalEmailIndex/{emailKey}": {
+      "schema": { "type": "object" },
+      "description": "Cross-role immutable uniqueness lock preventing duplicate email addresses across all roles."
+    },
+    "/hospitals/{hospitalId}/deptNameIndex/{key}": {
+      "schema": { "type": "object" },
+      "description": "Tenant-scoped immutable uniqueness lock preventing duplicate normalized department names per hospital."
+    },
+    "/hospitals/{hospitalId}/deptCodeIndex/{key}": {
+      "schema": { "type": "object" },
+      "description": "Tenant-scoped immutable uniqueness lock preventing duplicate normalized department codes per hospital."
+    },
+    "/hospitals/{hospitalId}/desigNameIndex/{key}": {
+      "schema": { "type": "object" },
+      "description": "Tenant-scoped immutable uniqueness lock preventing duplicate normalized designation names per department."
+    },
+    "/hospitals/{hospitalId}/desigCodeIndex/{key}": {
+      "schema": { "type": "object" },
+      "description": "Tenant-scoped immutable uniqueness lock preventing duplicate normalized designation codes per department."
+    },
+    "/hospitals/{hospitalId}/employees/{employeeId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/EmployeeDocument" },
+      "description": "Employee document metadata only (masked numbers, PENDING_STORAGE support, never deletable)."
+    },
+    "/hospitals/{hospitalId}/employees/{employeeId}/documents/{documentId}/verificationHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/DocumentVerificationHistory" },
+      "description": "Immutable append-only verification/rejection/archival trail for each document."
+    },
+    "/hospitals/{hospitalId}/employees/{employeeId}/idCards/current": {
+      "schema": { "$ref": "#/entities/EmployeeIdCard" },
+      "description": "Opaque QR verification token metadata for digital employee ID cards (verification backend NOT_CONFIGURED on Spark)."
+    },
+    "/hospitals/{hospitalId}/joiningRecords/{employeeId}": {
+      "schema": { "$ref": "#/entities/JoiningRecord" },
+      "description": "Canonical employee joining record keyed by employeeId (no duplicates, never deletable)."
+    },
+    "/hospitals/{hospitalId}/joiningRecords/{employeeId}/checklistItems/{itemId}": {
+      "schema": { "type": "object" },
+      "description": "Per-employee joining checklist completion items linked to Phase 9 document IDs."
+    },
+    "/hospitals/{hospitalId}/joiningChecklistTemplates/{templateId}": {
+      "schema": { "type": "object" },
+      "description": "Per-hospital configurable joining checklist templates."
+    },
+    "/hospitals/{hospitalId}/probationPolicies/default": {
+      "schema": { "$ref": "#/entities/ProbationPolicy" },
+      "description": "Hospital Admin only probation policy configuration."
+    },
+    "/hospitals/{hospitalId}/probationRecords/{employeeId}": {
+      "schema": { "$ref": "#/entities/ProbationRecord" },
+      "description": "Employee probation state with immutable original dates and terminal CONFIRMED lock."
+    },
+    "/hospitals/{hospitalId}/probationRecords/{employeeId}/reviews/{reviewId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only probation review entries."
+    },
+    "/hospitals/{hospitalId}/probationRecords/{employeeId}/extensions/{extensionId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only probation extension entries."
+    },
+    "/hospitals/{hospitalId}/probationRecords/{employeeId}/confirmations/{confirmationId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only employee confirmation entries."
+    },
+    "/hospitals/{hospitalId}/joiningProbationStats/current": {
+      "schema": { "$ref": "#/entities/JoiningProbationStats" },
+      "description": "Non-PII aggregate joining and probation counts for Super Admin."
+    },
+    "/hospitals/{hospitalId}/shifts/{shiftId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ShiftHistoryEntry" },
+      "description": "Immutable append-only shift change history."
+    },
+    "/hospitals/{hospitalId}/shiftCodeIndex/{key}": {
+      "schema": { "type": "object" },
+      "description": "Tenant-scoped immutable uniqueness lock preventing duplicate normalized shift codes per hospital."
+    },
+    "/hospitals/{hospitalId}/shiftStats/current": {
+      "schema": { "$ref": "#/entities/ShiftAggregateStats" },
+      "description": "Non-PII aggregate shift counts for Super Admin."
+    },
+    "/hospitals/{hospitalId}/shiftAssignments/{assignmentId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "hospitalId": { "type": "string" },
+          "employeeId": { "type": "string" },
+          "employeeCode": { "type": "string" },
+          "employeeName": { "type": "string" },
+          "employeeUserId": { "type": "string" },
+          "departmentId": { "type": "string" },
+          "departmentName": { "type": "string" },
+          "shiftId": { "type": "string" },
+          "shiftName": { "type": "string" },
+          "shiftCode": { "type": "string" },
+          "shiftType": { "type": "string" },
+          "startTimeLocal": { "type": "string" },
+          "endTimeLocal": { "type": "string" },
+          "hospitalTimezone": { "type": "string" },
+          "overnight": { "type": "boolean" },
+          "grossDurationMinutes": { "type": "integer" },
+          "breakDurationMinutes": { "type": "integer" },
+          "paidBreakMinutes": { "type": "integer" },
+          "unpaidBreakMinutes": { "type": "integer" },
+          "netWorkingMinutes": { "type": "integer" },
+          "startDateIso": { "type": "string" },
+          "endDateIso": { "type": "string" },
+          "assignmentType": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY"] },
+          "status": { "type": "string", "enum": ["ACTIVE", "CANCELLED", "COMPLETED"] },
+          "notes": { "type": "string" },
+          "cancelReason": { "type": "string" },
+          "assignedByUid": { "type": "string" },
+          "assignedByLabel": { "type": "string" },
+          "updatedByUid": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["hospitalId", "employeeId", "shiftId", "shiftName", "shiftCode", "startDateIso", "endDateIso", "assignmentType", "status", "assignedByUid", "updatedByUid", "createdAt", "updatedAt"]
+      },
+      "description": "Flexible shift assignment snapshot referencing an existing active Phase 11 shift. Never permanently deleted."
+    },
+    "/hospitals/{hospitalId}/shiftAssignments/{assignmentId}/history/{historyId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "hospitalId": { "type": "string" },
+          "assignmentId": { "type": "string" },
+          "employeeId": { "type": "string" },
+          "employeeUserId": { "type": "string" },
+          "action": { "type": "string", "enum": ["SHIFT_ASSIGNED", "SHIFT_ASSIGNMENT_UPDATED", "SHIFT_ASSIGNMENT_REASSIGNED", "SHIFT_ASSIGNMENT_CANCELLED"] },
+          "previousShiftSummary": { "type": "string" },
+          "newShiftSummary": { "type": "string" },
+          "reason": { "type": "string" },
+          "actorUid": { "type": "string" },
+          "actorRole": { "type": "string" },
+          "actorLabel": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["hospitalId", "assignmentId", "employeeId", "action", "newShiftSummary", "actorUid", "createdAt"]
+      },
+      "description": "Immutable append-only history of shift assignment creation, edits, reassignments, and cancellations."
+    },
+    "/hospitals/{hospitalId}/shiftSlotLocks/{lockKey}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "hospitalId": { "type": "string" },
+          "employeeId": { "type": "string" },
+          "dateIso": { "type": "string" },
+          "assignmentId": { "type": "string" },
+          "shiftId": { "type": "string" },
+          "status": { "type": "string", "enum": ["ACTIVE", "RELEASED"] },
+          "updatedByUid": { "type": "string" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["hospitalId", "employeeId", "dateIso", "assignmentId", "shiftId", "status", "updatedByUid", "updatedAt"]
+      },
+      "description": "Transactional per-employee per-day lock preventing duplicate or overlapping active shift assignments without deleting records."
+    },
+    "/hospitals/{hospitalId}/shiftAssignmentStats/current": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "totalAssignments": { "type": "integer" },
+          "activeAssignments": { "type": "integer" },
+          "cancelledAssignments": { "type": "integer" },
+          "completedAssignments": { "type": "integer" },
+          "employeesScheduled": { "type": "integer" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["totalAssignments", "activeAssignments", "cancelledAssignments", "completedAssignments", "employeesScheduled", "updatedAt"]
+      },
+      "description": "Non-PII aggregate shift assignment counts for Super Admin."
+    },
+    "/hospitals/{hospitalId}/holidays/{holidayId}": {
+      "schema": { "type": "object" },
+      "description": "Hospital-scoped holiday calendar record (hospital/department/employee scope, recurring yearly option, never permanently deleted)."
+    },
+    "/hospitals/{hospitalId}/holidays/{holidayId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only history for holiday creation, edits, activation, and deactivation."
+    },
+    "/hospitals/{hospitalId}/holidaySlotLocks/{lockKey}": {
+      "schema": { "type": "object" },
+      "description": "Transactional duplicate-active-holiday lock keyed by dateIso + scope + targetId (no deletes)."
+    },
+    "/hospitals/{hospitalId}/weeklyOffPolicies/{policyId}": {
+      "schema": { "type": "object" },
+      "description": "Configurable weekly-off policy for hospital, department, or individual employee with effective start/end dates."
+    },
+    "/hospitals/{hospitalId}/weeklyOffPolicies/{policyId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only history for weekly-off policy changes."
+    },
+    "/hospitals/{hospitalId}/rotationPatterns/{rotationId}": {
+      "schema": { "type": "object" },
+      "description": "Configurable deterministic rotational weekly-off pattern (weekly, every 2 weeks, monthly, custom cycle)."
+    },
+    "/hospitals/{hospitalId}/rotationPatterns/{rotationId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only history for rotation pattern changes."
+    },
+    "/hospitals/{hospitalId}/weeklyOffExceptions/{exceptionId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only temporary employee weekly-off exception preserving original configuration."
+    },
+    "/hospitals/{hospitalId}/calendarStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate holiday, weekly-off, rotation, and exception counts readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/dutyRosters/{rosterId}": {
+      "schema": { "type": "object" },
+      "description": "Hospital-scoped Monthly Duty Roster header with DRAFT/PUBLISHED/ARCHIVED lifecycle and versioned revision tracking (no deletes)."
+    },
+    "/hospitals/{hospitalId}/dutyRosters/{rosterId}/entries/{entryId}": {
+      "schema": { "type": "object" },
+      "description": "Roster duty entry referencing existing Phase 12 shiftAssignment ID, leaveAvailability=NOT_VERIFIED, and optional holiday/weekly-off conflict review metadata."
+    },
+    "/hospitals/{hospitalId}/dutyRosters/{rosterId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only history log for roster creation, edits, entry changes, conflict reviews, publishing, revisions, and archiving."
+    },
+    "/hospitals/{hospitalId}/dutyRosterLocks/{lockKey}": {
+      "schema": { "type": "object" },
+      "description": "Transactional uniqueness lock keyed by dept_YYYY_MM preventing duplicate active/published rosters without deleting records."
+    },
+    "/hospitals/{hospitalId}/dutyRosterStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate duty roster statistics readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/staffingConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-Admin configurable shortage severity percentages, replacement approval workflow mode, and separation-of-duties toggle."
+    },
+    "/hospitals/{hospitalId}/staffingRequirements/{requirementId}": {
+      "schema": { "type": "object" },
+      "description": "Minimum staffing requirement scoped to hospital department, optional designation, shift, date range, and priority (no permanent deletes)."
+    },
+    "/hospitals/{hospitalId}/staffShortageAlerts/{alertId}": {
+      "schema": { "type": "object" },
+      "description": "Calculated shortage alert tracking required vs assigned active staff, shortage count, severity, and OPEN/RESOLVED lifecycle (no deletes)."
+    },
+    "/hospitals/{hospitalId}/replacementRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Shift replacement request workflow referencing Phase 12 assignment IDs, explicit leaveAvailability=NOT_VERIFIED, and recoverable EXECUTION_FAILED state (no deletes)."
+    },
+    "/hospitals/{hospitalId}/replacementRequests/{requestId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only history log for shift replacement requests, approvals, rejections, cancellations, failures, and executions."
+    },
+    "/hospitals/{hospitalId}/staffingStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate staffing requirement, shortage alert, and replacement counts readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/attendanceLocations/{locationId}": {
+      "schema": { "type": "object" },
+      "description": "Hospital-Admin configured GPS geofence location, accuracy threshold, freshness limit, and attendance operating rules (no hardcoded coordinates, no deletes)."
+    },
+    "/hospitals/{hospitalId}/attendance/{attendanceId}": {
+      "schema": { "type": "object" },
+      "description": "Tenant-isolated GPS + live selfie attendance record linked to Phase 11 shift, Phase 12 assignment, and Phase 14 roster with PENDING_BACKEND_VALIDATION and PENDING_STORAGE status (no deletes)."
+    },
+    "/hospitals/{hospitalId}/outdoorDutyRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Separate outdoor duty attendance workflow with GPS, live selfie metadata (PENDING_STORAGE), approval history, and strict self-approval prevention (no deletes)."
+    },
+    "/hospitals/{hospitalId}/attendanceAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only audit log for attendance locations, check-ins, check-outs, reviews, and outdoor duty approvals."
+    },
+    "/hospitals/{hospitalId}/attendanceStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate attendance counts readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/attendanceCorrectionConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-Admin configurable attendance correction approval workflow (ADMIN_ONLY / HR_THEN_ADMIN / HR_ONLY) and separation-of-duties settings."
+    },
+    "/hospitals/{hospitalId}/attendanceCorrectionRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Attendance correction and regularization requests with immutable original GPS/selfie snapshots, PENDING_STORAGE document metadata, PENDING_BACKEND_VALIDATION status, and recoverable application states (no deletes)."
+    },
+    "/hospitals/{hospitalId}/attendanceCorrectionRequests/{requestId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only approval, verification, rejection, cancellation, and application history for each correction request."
+    },
+    "/hospitals/{hospitalId}/attendanceCorrectionLocks/{attendanceId}": {
+      "schema": { "type": "object" },
+      "description": "Transactional per-attendance lock preventing duplicate pending requests and concurrent overwrites."
+    },
+    "/hospitals/{hospitalId}/attendance/{attendanceId}/correctionHistory/{versionId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable versioned snapshots of original and corrected attendance values preserving GPS and selfie validation evidence."
+    },
+    "/hospitals/{hospitalId}/payrollAdjustmentRefs/{refId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable adjustment/reversal references created when an approved correction applies to a finalized (PAID/LOCKED) payroll month; never mutates finalized payroll."
+    },
+    "/hospitals/{hospitalId}/attendanceCorrectionStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate correction metrics readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/leaveConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-Admin configurable leave approval workflow, leave-year period, timezone, and separation-of-duties rules (autoAccrualSchedulingStatus=PENDING_BACKEND_SCHEDULING)."
+    },
+    "/hospitals/{hospitalId}/leaveTypes/{leaveTypeId}": {
+      "schema": { "type": "object" },
+      "description": "Configurable hospital leave types with no hardcoded entitlements."
+    },
+    "/hospitals/{hospitalId}/leaveTypeCodeLocks/{codeKey}": {
+      "schema": { "type": "object" },
+      "description": "Transactional duplicate-code lock ensuring unique active leave codes per hospital."
+    },
+    "/hospitals/{hospitalId}/leavePolicies/{policyId}": {
+      "schema": { "type": "object" },
+      "description": "Versioned hospital leave policies with accrual, carry-forward, accumulation, eligibility, and calendar rules."
+    },
+    "/hospitals/{hospitalId}/leaveBalances/{employeeId}": {
+      "schema": { "type": "object" },
+      "description": "Per-employee leave balance buckets computed as Opening + Accrued + CarryForward + ApprovedAdjustments - ApprovedPaidLeaveUsed."
+    },
+    "/hospitals/{hospitalId}/leaveBalanceTransactions/{transactionId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only leave balance transaction ledger with idempotency keys."
+    },
+    "/hospitals/{hospitalId}/leaveRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Employee leave requests with calendar-calculated day breakdowns, PENDING_STORAGE doc metadata, PENDING_BACKEND_VALIDATION status, and roster/shortage flags."
+    },
+    "/hospitals/{hospitalId}/leaveRequests/{requestId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only leave request approval, verification, rejection, withdrawal, and cancellation history."
+    },
+    "/hospitals/{hospitalId}/leaveAccrualRuns/{runId}": {
+      "schema": { "type": "object" },
+      "description": "Idempotent manual leave accrual run log (PENDING_BACKEND_SCHEDULING for automated scheduling)."
+    },
+    "/hospitals/{hospitalId}/leaveAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable leave audit trail covering policy, type, request, balance, accrual, and withdrawal events."
+    },
+    "/hospitals/{hospitalId}/leaveStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate leave metrics readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/overtimeConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-Admin configurable OT approval mode, separation of duties, currency, rounding increment, and employee amount visibility (payrollSyncStatus=PENDING_BACKEND_VALIDATION)."
+    },
+    "/hospitals/{hospitalId}/overtimePolicies/{policyId}": {
+      "schema": { "type": "object" },
+      "description": "Versioned hospital OT policies with scope filters, limits, break deduction, calculation method, and effective date ranges."
+    },
+    "/hospitals/{hospitalId}/overtimeRates/{rateId}": {
+      "schema": { "type": "object" },
+      "description": "Confidential OT rate configurations with department, designation, and employee overrides (minor-unit paise + BigDecimal multiplier strings)."
+    },
+    "/hospitals/{hospitalId}/overtimeRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Employee OT requests with overnight calculation snapshots, Phase 13 category, Phase 16/17 evidence status, PENDING_STORAGE doc metadata, PENDING_BACKEND_VALIDATION status, and conflict flags."
+    },
+    "/hospitals/{hospitalId}/overtimeAssignments/{assignmentId}": {
+      "schema": { "type": "object" },
+      "description": "Individual and bulk OT assignments with conflict warnings and overlap protection."
+    },
+    "/hospitals/{hospitalId}/overtimeHistory/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only OT submission, verification, approval, rejection, and cancellation history with amount/minutes snapshots."
+    },
+    "/hospitals/{hospitalId}/overtimeAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable OT audit trail covering policy, rate, assignment, workflow, and payroll adjustment reference events."
+    },
+    "/hospitals/{hospitalId}/overtimeStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate OT metrics readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/outdoorDutyConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-Admin configurable Outdoor Duty policy: scope, limits, workflow mode, SoD, GPS/selfie rules, destination deviation threshold, attendance & OT linkage rules."
+    },
+    "/hospitals/{hospitalId}/outdoorDutyRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Extended Phase 16 Outdoor Duty request supporting Phase 20 multi-stage workflow, Start/End Duty GPS+selfie metadata (PENDING_STORAGE/PENDING_BACKEND_VALIDATION), overnight duration, conflict warnings, and attendance/OT link-only fields."
+    },
+    "/hospitals/{hospitalId}/outdoorDutyRequests/{requestId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only Outdoor Duty workflow transition history."
+    },
+    "/hospitals/{hospitalId}/outdoorDutyEvidence/{evidenceId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable GPS + live selfie metadata evidence records for request submission, Start Duty, and End Duty checkpoints."
+    },
+    "/hospitals/{hospitalId}/outdoorDutyAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only Outdoor Duty audit trail covering policy, workflow, check-in/out, and GPS validation failure events."
+    },
+    "/hospitals/{hospitalId}/outdoorDutyStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate Outdoor Duty counts readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/payrollConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-Admin configurable payroll policy: approval mode, rounding mode, SoD toggle, pro-rata, unpaid leave deduction, OT inclusion, Outdoor Duty eligibility, and Phase 23 loan recovery hook status (NOT_CONFIGURED)."
+    },
+    "/hospitals/{hospitalId}/salaryComponents/{componentId}": {
+      "schema": { "type": "object" },
+      "description": "Configurable earning/deduction components (FIXED_AMOUNT, PERCENTAGE_OF_BASIC, PERCENTAGE_OF_GROSS, safe FORMULA) with effective dates, versioning, and no hardcoded rates or tax slabs."
+    },
+    "/hospitals/{hospitalId}/salaryStructures/{structureId}": {
+      "schema": { "type": "object" },
+      "description": "Employee-wise and reusable template salary structures using BigDecimal strings + paise Longs, with overlap prevention and employee self-read isolation."
+    },
+    "/hospitals/{hospitalId}/salaryStructureHistory/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only salary structure creation and revision history."
+    },
+    "/hospitals/{hospitalId}/payrollPeriods/{periodId}": {
+      "schema": { "type": "object" },
+      "description": "Payroll period calendar (OPEN, IN_PROGRESS, LOCKED, REOPENED, CLOSED) with hospital timezone and overlap/duplicate prevention."
+    },
+    "/hospitals/{hospitalId}/payrollRuns/{runId}": {
+      "schema": { "type": "object" },
+      "description": "Payroll generation runs with workflow state machine, SoD enforcement, explicit failed/warning lists, and immutable finalized lock (PENDING_BACKEND_VALIDATION)."
+    },
+    "/hospitals/{hospitalId}/payrollRuns/{runId}/employees/{empId}": {
+      "schema": { "type": "object" },
+      "description": "Per-employee payroll calculation snapshot with BigDecimal line breakdowns, Phase 13–20 source refs, hold/release state, and payment tracking (employee self-read only)."
+    },
+    "/hospitals/{hospitalId}/payrollRuns/{runId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only payroll run workflow transition history."
+    },
+    "/hospitals/{hospitalId}/salaryHoldRecords/{holdId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only salary hold and release audit records preserving original calculated net salary."
+    },
+    "/hospitals/{hospitalId}/payrollAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only payroll audit trail."
+    },
+    "/hospitals/{hospitalId}/payrollStats/current": {
+      "schema": { "type": "object" },
+      "description": "Non-PII aggregate payroll counts readable by Super Admin."
+    },
+    "/hospitals/{hospitalId}/salarySlipConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-configurable salary slip numbering prefix, sequence counter, QR toggle, and display options (Admin-only config edits; sequence incremented transactionally)."
+    },
+    "/hospitals/{hospitalId}/salarySlipRecords/{slipId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable salary slip metadata generated strictly from finalized payroll snapshots (no PDF binary in Firestore; remote storage PENDING_STORAGE; employee self-read only)."
+    },
+    "/hospitals/{hospitalId}/salarySlipRecords/{slipId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Append-only immutable salary slip generation, regeneration, versioning, download, and share history."
+    },
+    "/hospitals/{hospitalId}/salarySlipNumberLocks/{lockKey}": {
+      "schema": { "type": "object" },
+      "description": "Collision-safe immutable salary slip number uniqueness locks per hospital."
+    },
+    "/hospitals/{hospitalId}/salarySlipVerificationTokens/{tokenId}": {
+      "schema": { "type": "object" },
+      "description": "Hashed non-sensitive QR verification token references (zero salary/PII; public server NOT_CONFIGURED)."
+    },
+    "/hospitals/{hospitalId}/payrollReportMetadata/{reportId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable audit metadata for generated and exported payroll reports (PDF/CSV, checksum, PENDING_STORAGE)."
+    },
+    "/hospitals/{hospitalId}/loanPolicies/{policyId}": {
+      "schema": { "type": "object" },
+      "description": "Versioned, Hospital Admin configurable loan and salary advance policies (separate LOAN vs SALARY_ADVANCE, zero hardcoded limits/rates)."
+    },
+    "/hospitals/{hospitalId}/loanApplications/{appId}": {
+      "schema": { "type": "object" },
+      "description": "Employee self-only loan and salary advance applications with SoD, mandatory rejection remarks, and PENDING_BACKEND_VALIDATION disclosure."
+    },
+    "/hospitals/{hospitalId}/loanApplications/{appId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only loan application workflow transition history."
+    },
+    "/hospitals/{hospitalId}/loanAccounts/{loanId}": {
+      "schema": { "type": "object" },
+      "description": "Approved loan and salary advance accounts using BigDecimal strings, tracking disbursement, repaid totals, outstanding balances, and closure status."
+    },
+    "/hospitals/{hospitalId}/loanAccounts/{loanId}/installments/{instId}": {
+      "schema": { "type": "object" },
+      "description": "Monthly repayment schedule installments with month-end/leap-year-safe due dates and payroll/manual recovery tracking."
+    },
+    "/hospitals/{hospitalId}/loanAccounts/{loanId}/disbursements/{disbId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable loan disbursement records (manual recording only; automated bank transfer NOT_CONFIGURED)."
+    },
+    "/hospitals/{hospitalId}/loanAccounts/{loanId}/repayments/{repId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable manual and finalized-payroll repayment records (no UPI PINs or bank passwords)."
+    },
+    "/hospitals/{hospitalId}/loanAccounts/{loanId}/ledger/{entryId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only loan ledger entries."
+    },
+    "/hospitals/{hospitalId}/loanAccounts/{loanId}/history/{historyId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only loan account lifecycle history."
+    },
+    "/hospitals/{hospitalId}/loanRefLocks/{lockKey}": {
+      "schema": { "type": "object" },
+      "description": "Immutable reference deduplication locks preventing duplicate disbursement or repayment confirmations."
+    },
+    "/hospitals/{hospitalId}/loanRecoveryLocks/{lockKey}": {
+      "schema": { "type": "object" },
+      "description": "Immutable idempotency locks preventing double recovery of the same loan installment in a finalized payroll period."
+    },
+    "/hospitals/{hospitalId}/loanAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only loan and advance audit trail."
+    },
+    "/hospitals/{hospitalId}/resignationPolicies/{policyId}": {
+      "schema": { "type": "object" },
+      "description": "Versioned hospital resignation policies (zero hardcoded notice periods or buyout divisors)."
+    },
+    "/hospitals/{hospitalId}/resignationApplications/{appId}": {
+      "schema": { "type": "object" },
+      "description": "Employee resignation applications with policy snapshot, approval workflow, and withdrawal tracking."
+    },
+    "/hospitals/{hospitalId}/employeeExits/{exitId}": {
+      "schema": { "type": "object" },
+      "description": "Approved employee exit lifecycle records with mandatory checklist flags and completion/reinstatement audit."
+    },
+    "/hospitals/{hospitalId}/noticePeriods/{noticeId}": {
+      "schema": { "type": "object" },
+      "description": "Notice period serving, waiver, extension, early release, and BigDecimal buyout records."
+    },
+    "/hospitals/{hospitalId}/handoverTasks/{taskId}": {
+      "schema": { "type": "object" },
+      "description": "Employee exit handover tasks with metadata-only attachments (PENDING_STORAGE)."
+    },
+    "/hospitals/{hospitalId}/assetReturns/{assetId}": {
+      "schema": { "type": "object" },
+      "description": "Company asset return tracking and verification records."
+    },
+    "/hospitals/{hospitalId}/exitInterviewConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-configurable exit interview questions and mandatory toggle."
+    },
+    "/hospitals/{hospitalId}/exitInterviews/{interviewId}": {
+      "schema": { "type": "object" },
+      "description": "Confidential exit interview responses restricted to authorized HR/Admin and submitter."
+    },
+    "/hospitals/{hospitalId}/exitClearances/{clearanceId}": {
+      "schema": { "type": "object" },
+      "description": "Department no-dues clearance checklist items."
+    },
+    "/hospitals/{hospitalId}/finalSettlements/{settlementId}": {
+      "schema": { "type": "object" },
+      "description": "BigDecimal Full & Final settlement snapshots (immutable once FINALIZED)."
+    },
+    "/hospitals/{hospitalId}/exitDocuments/{docId}": {
+      "schema": { "type": "object" },
+      "description": "Local offline exit document metadata and SHA-256 checksums (storageStatus=PENDING_STORAGE)."
+    },
+    "/hospitals/{hospitalId}/exitAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only exit management audit trail."
+    },
+    "/hospitals/{hospitalId}/essConfig/default": {
+      "schema": { "type": "object" },
+      "description": "Hospital-configurable ESS dashboard card visibility, order, disabled modules, editable profile fields, HR support contacts, and FAQs."
+    },
+    "/hospitals/{hospitalId}/profileUpdateRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Employee-initiated profile update requests limited to non-restricted fields with SoD approval (no self-approval)."
+    },
+    "/hospitals/{hospitalId}/supportRequests/{requestId}": {
+      "schema": { "type": "object" },
+      "description": "Employee HR/Payroll/Attendance/IT support tickets with strict self-only employee reads."
+    },
+    "/hospitals/{hospitalId}/announcements/{announcementId}": {
+      "schema": { "type": "object" },
+      "description": "Hospital-wide HR announcements published by authorized Admin/HR users."
+    },
+    "/hospitals/{hospitalId}/essAudit/{auditId}": {
+      "schema": { "type": "object" },
+      "description": "Immutable append-only Employee Self-Service audit trail."
+    }
+  }
+}

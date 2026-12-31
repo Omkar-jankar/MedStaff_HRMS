@@ -1,0 +1,10 @@
+# Copy to .dev.vars for local Wrangler testing ONLY. Never commit real secrets.
+# For deployed Workers, upload secrets using: npx wrangler secret put <NAME>
+
+FIREBASE_PROJECT_ID=gen-lang-client-0733329842
+FIREBASE_DATABASE_ID=ai-studio-android-medstaff-c1fce70a-8d53-4d75-a73d-6c4ab59f393a
+FIREBASE_SERVICE_ACCOUNT_EMAIL=NOT_CONFIGURED
+FIREBASE_PRIVATE_KEY=NOT_CONFIGURED
+FIREBASE_WEB_API_KEY=NOT_CONFIGURED
+OTP_DELIVERY_MODE=NOT_CONFIGURED
+ALLOWED_ORIGINS=
