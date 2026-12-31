@@ -49,8 +49,8 @@ No HRMS business data or plaintext passwords are stored in D1. No Blaze plan or 
    ```
 2. Create the D1 Free database and paste the returned `database_id` into `wrangler.toml`:
    ```bash
-   npx wrangler d1 create medstaff-hrms-auth
-   npx wrangler d1 execute medstaff-hrms-auth --remote --file=migrations/0001_auth_runtime_state.sql
+   npx wrangler d1 create medstaff-auth-state
+   npx wrangler d1 execute medstaff-auth-state --remote --file=migrations/0001_auth_runtime_state.sql
    ```
 3. Configure Worker secrets (never commit these values):
    ```bash
@@ -63,7 +63,7 @@ No HRMS business data or plaintext passwords are stored in D1. No Blaze plan or 
    ```bash
    npx wrangler deploy
    ```
-5. Bootstrap Super Admin **once** from a trusted machine:
+5. Bootstrap Super Admin **once** from a trusted environment (e.g., Google Cloud Shell):
    ```bash
    BOOTSTRAP_CONFIRM=YES \
    FIREBASE_PROJECT_ID=gen-lang-client-0733329842 \
@@ -71,11 +71,14 @@ No HRMS business data or plaintext passwords are stored in D1. No Blaze plan or 
    FIREBASE_SERVICE_ACCOUNT_EMAIL=... \
    FIREBASE_PRIVATE_KEY="$(cat service-account-private-key.pem)" \
    FIREBASE_WEB_API_KEY=... \
-   SUPER_ADMIN_USER_ID=SUPERADMIN01 \
-   SUPER_ADMIN_EMAIL=superadmin@your-hospital-domain.com \
+   SUPER_ADMIN_USER_ID=omkarjankar1010@gmail.com \
+   SUPER_ADMIN_EMAIL=omkarjankar1010@gmail.com \
    node scripts/bootstrap-super-admin.mjs
    ```
-   Then insert the returned `(uid, userId, email)` row into D1 `auth_user_state` via `wrangler d1 execute`.
+   The script does **not** write to D1 automatically. Copy the printed `INSERT INTO auth_user_state` SQL statement and execute it manually in **Cloudflare Dashboard → D1 → `medstaff-auth-state` → Console**:
+   - `user_id_norm` **MUST be UPPERCASE** (e.g., `'OMKARJANKAR1010@GMAIL.COM'`), matching `normalizeUserId()` lookup.
+   - `auth_email` **MUST be lowercase** (e.g., `'omkarjankar1010@gmail.com'`), matching Firebase Authentication.
+   - Storing lowercase in `user_id_norm` will cause login lookups to fail with `401`.
 6. Set `AUTH_BACKEND_BASE_URL` in the Android AI Studio Secrets panel to the deployed `https://...workers.dev` URL and test real login on an Android device.
 
 ## Local Tests

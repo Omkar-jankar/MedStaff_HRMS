@@ -963,3 +963,89 @@ test('Bonus: Forgot-password reports honest 503 NOT_CONFIGURED and hashed OTP li
   });
   assert.equal(reused.ok, false);
 });
+
+test('Phase 32.1: Super Admin email bootstrap enforces uppercase D1 user_id_norm, lowercase auth_email, rejects wrong D1 casing, and accepts mixed-case login', async () => {
+  const h = await buildHarness();
+  const targetEmail = 'omkarjankar1010@gmail.com';
+  const expectedUpperUserId = 'OMKARJANKAR1010@GMAIL.COM';
+
+  // Run bootstrap with d1Store: null (matching CLI script behavior — no auto D1 write)
+  const created = await bootstrapSuperAdminOnce({
+    firestore: h.firestore,
+    identity: h.identity,
+    d1Store: null,
+    userId: targetEmail,
+    email: targetEmail,
+    displayName: 'Omkar Super Admin',
+    nowMs: h.getNowMs(),
+  });
+
+  // Verify exact casing returned by bootstrap
+  assert.equal(created.userId, expectedUpperUserId);
+  assert.equal(created.email, targetEmail);
+  assert.equal(created.mustChangePassword, true);
+  assert.ok(created.uid);
+  assert.ok(created.initialPassword.length >= 16);
+
+  // Verify Firestore /superAdmins/{uid} & /users/{uid} store exact uid and lowercase email
+  const superDoc = await h.firestore.getDoc(`superAdmins/${created.uid}`);
+  assert.equal(superDoc.uid, created.uid);
+  assert.equal(superDoc.email, targetEmail);
+  assert.equal(superDoc.active, true);
+
+  const userDoc = await h.firestore.getDoc(`users/${created.uid}`);
+  assert.equal(userDoc.uid, created.uid);
+  assert.equal(userDoc.email, targetEmail);
+  assert.equal(userDoc.role, 'SUPER_ADMIN');
+  assert.equal(userDoc.hospitalId, null);
+
+  // Incorrect D1 casing (lowercase user_id_norm) MUST fail login lookup with 401
+  h.sqliteD1.rawDb
+    .prepare('INSERT INTO auth_user_state (uid, user_id_norm, auth_email, must_change_password, updated_at_ms) VALUES (?, ?, ?, 1, ?)')
+    .run(created.uid, targetEmail, targetEmail, h.getNowMs());
+
+  const wrongCasingLogin = await h.req('POST', '/v1/auth/login', {
+    body: { userId: targetEmail, password: created.initialPassword },
+    ip: '203.0.113.50',
+  });
+  assert.equal(wrongCasingLogin.status, 401);
+  assert.equal(wrongCasingLogin.json.code, 'INVALID_CREDENTIALS');
+
+  // Fix D1 row to required uppercase user_id_norm + lowercase auth_email
+  h.sqliteD1.rawDb
+    .prepare('UPDATE auth_user_state SET user_id_norm = ?, auth_email = ? WHERE uid = ?')
+    .run(expectedUpperUserId, targetEmail, created.uid);
+
+  const storedRow = h.sqliteD1.rawDb
+    .prepare('SELECT uid, user_id_norm, auth_email, must_change_password FROM auth_user_state WHERE uid = ?')
+    .get(created.uid);
+  assert.equal(storedRow.user_id_norm, expectedUpperUserId);
+  assert.equal(storedRow.auth_email, targetEmail);
+  assert.equal(storedRow.must_change_password, 1);
+
+  // Mixed-case email login input MUST succeed
+  const mixedCaseLogin = await h.req('POST', '/v1/auth/login', {
+    body: { userId: 'OmkarJankar1010@Gmail.com', password: created.initialPassword },
+    ip: '203.0.113.51',
+  });
+  assert.equal(mixedCaseLogin.status, 200);
+  assert.equal(mixedCaseLogin.json.uid, created.uid);
+  assert.equal(mixedCaseLogin.json.userId, expectedUpperUserId);
+  assert.equal(mixedCaseLogin.json.role, 'SUPER_ADMIN');
+  assert.equal(mixedCaseLogin.json.mustChangePassword, true);
+
+  // One-time bootstrap lock remains enforced
+  await assert.rejects(
+    () =>
+      bootstrapSuperAdminOnce({
+        firestore: h.firestore,
+        identity: h.identity,
+        d1Store: null,
+        userId: 'other@medstaff.test',
+        email: 'other@medstaff.test',
+        nowMs: h.getNowMs(),
+      }),
+    /SUPER_ADMIN_ALREADY_BOOTSTRAPPED/,
+  );
+});
+

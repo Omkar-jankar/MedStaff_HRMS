@@ -12,8 +12,9 @@
 //   SUPER_ADMIN_EMAIL
 // Optional:
 //   SUPER_ADMIN_DISPLAY_NAME        (defaults to "Super Admin")
-//   D1_BOOTSTRAP_CONFIRM=YES        (required safety guard against accidental runs)
+//   BOOTSTRAP_CONFIRM=YES           (required safety guard against accidental runs)
 
+import { normalizeEmail, normalizeUserId } from '../src/constants.mjs';
 import { bootstrapSuperAdminOnce } from '../src/account-service.mjs';
 import {
   FirebaseIdentityClient,
@@ -90,16 +91,28 @@ async function main() {
     displayName,
   });
 
+  const sqlEscape = (value) => String(value).replace(/'/g, "''");
+  const d1UserIdNorm = normalizeUserId(result.userId);
+  const d1AuthEmail = normalizeEmail(result.email);
+  const nowEpochMs = Date.now();
+  const d1InsertSql =
+    `INSERT INTO auth_user_state (uid, user_id_norm, auth_email, must_change_password, updated_at_ms)\n` +
+    `VALUES ('${sqlEscape(result.uid)}', '${sqlEscape(d1UserIdNorm)}', '${sqlEscape(d1AuthEmail)}', 1, ${nowEpochMs});`;
+
   console.log('=== SUPER ADMIN BOOTSTRAPPED SUCCESSFULLY ===');
   console.log(`UID:                 ${result.uid}`);
-  console.log(`User ID:             ${result.userId}`);
-  console.log(`Email:               ${result.email}`);
+  console.log(`User ID (uppercase): ${d1UserIdNorm}`);
+  console.log(`Email (lowercase):   ${d1AuthEmail}`);
   console.log(`Initial Password:    ${result.initialPassword}`);
   console.log(`Must Change On Login: ${result.mustChangePassword}`);
   console.log('');
+  console.log('=== MANUAL CLOUDFLARE D1 CONSOLE SQL (NOT EXECUTED AUTOMATICALLY) ===');
+  console.log(d1InsertSql);
+  console.log('');
   console.log('SECURITY NOTICE:');
   console.log('1. Save the initial password immediately and clear your terminal history.');
-  console.log('2. Register the userId <-> uid pointer in Cloudflare D1 auth_user_state.');
+  console.log('2. Execute the SQL above in Cloudflare D1 Console for medstaff-auth-state.');
+  console.log('   (user_id_norm MUST be UPPERCASE; auth_email MUST be lowercase.)');
   console.log('3. Sign in on Android and complete the forced password change immediately.');
   console.log('4. This script is permanently locked by /platformConfig/superAdminLock.');
 }
