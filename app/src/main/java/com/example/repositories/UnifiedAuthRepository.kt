@@ -271,7 +271,14 @@ class FirebaseUnifiedAuthRepository(
             is UnifiedLoginBackendResult.Authenticated -> {
                 try {
                     auth.signInWithCustomToken(result.customToken).await()
-                    val firebaseUid = auth.currentUser?.uid ?: result.uid
+                    val firebaseUid = auth.currentUser?.uid
+                    if (firebaseUid.isNullOrBlank() || firebaseUid != result.uid) {
+                        runCatching { auth.signOut() }
+                        return UnifiedLoginOutcome.Rejected(
+                            code = UnifiedAuthErrorCode.UNAUTHORIZED_ROLE,
+                            message = "Authenticated Firebase account UID did not match the backend session.",
+                        )
+                    }
                     val idToken = auth.currentUser?.getIdToken(false)?.await()?.token.orEmpty()
                     val serverNow = subscriptionRepository.fetchServerTimeEpochMs()
                     val snapshot = verifyTrustedAccountSnapshot(

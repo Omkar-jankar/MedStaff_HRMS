@@ -100,11 +100,11 @@ function buildDeps(env, overrides = {}) {
 }
 
 function safeLog(event, details = {}) {
-  // Never log raw passwords, OTPs, private keys, refresh tokens, or full emails/userIds.
+  // Never log raw passwords, OTPs, private keys, tokens, cookies, auth headers, or full emails/userIds.
   const sanitized = {};
   for (const [k, v] of Object.entries(details)) {
-    if (/password|token|otp|secret|key|authEmail/i.test(k)) continue;
-    sanitized[k] = v;
+    if (/password|token|otp|secret|key|authEmail|authorization|cookie|credential|jwt|bearer|email/i.test(k)) continue;
+    sanitized[k] = typeof v === 'string' ? v.replace(/([?&](?:key|token|secret)=)[^&\s]+/gi, '$1[REDACTED]') : v;
   }
   console.log(JSON.stringify({ event, ...sanitized }));
 }
@@ -730,7 +730,7 @@ export function createWorkerHandler(overrides = {}) {
 
         return errorResponse('NOT_FOUND', 'Route not found.', 404);
       } catch (err) {
-        safeLog('worker_error', { path, method, error: err?.message || 'internal_error' });
+        safeLog('worker_error', { path, method, error: String(err?.message || 'internal_error').slice(0, 200) });
         return errorResponse('BACKEND_UNAVAILABLE', 'Authentication service encountered an internal error.', 500);
       }
     },

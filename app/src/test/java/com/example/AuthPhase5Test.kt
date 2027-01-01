@@ -34,6 +34,8 @@ import com.example.ui.theme.MedStaffTheme
 import com.example.utils.LocaleHelper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -188,6 +190,103 @@ class AuthPhase5Test {
         val httpOnly = SuperAdminAuthBackendClient(baseUrlProvider = { "http://insecure.example.com" })
         assertFalse(httpOnly.isConfigured())
         assertTrue(httpOnly.login("HADM-1", "pass", "dev_1") is UnifiedLoginBackendResult.BackendNotConfigured)
+    }
+
+    @Test
+    fun superAdminEmailBackendClientLoginMeAndRefreshPreserveUidAndUseHttps() = runTest {
+        val capturedRequests = mutableListOf<Triple<String, String?, String>>()
+        val fakeClient = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val bodyBuf = okio.Buffer()
+                req.body?.writeTo(bodyBuf)
+                capturedRequests.add(
+                    Triple(
+                        req.url.toString(),
+                        req.header("Authorization"),
+                        bodyBuf.readUtf8(),
+                    ),
+                )
+                val responseJson = when {
+                    req.url.encodedPath == "/v1/auth/login" -> """
+                        {
+                          "uid": "uid_existing_sa_123",
+                          "customToken": "eyJhbGciOiJSUzI1NiJ9.mock.sig",
+                          "sessionId": "sess_sa_01",
+                          "refreshToken": "rt_opaque_01",
+                          "userId": "OMKARJANKAR1010@GMAIL.COM",
+                          "displayName": "Super Admin",
+                          "role": "SUPER_ADMIN",
+                          "accountStatus": "ACTIVE",
+                          "mustChangePassword": false,
+                          "expiresInSeconds": 1800,
+                          "refreshExpiresInSeconds": 604800
+                        }
+                    """.trimIndent()
+                    req.url.encodedPath == "/v1/auth/me" -> """
+                        {
+                          "uid": "uid_existing_sa_123",
+                          "userId": "OMKARJANKAR1010@GMAIL.COM",
+                          "displayName": "Super Admin",
+                          "role": "SUPER_ADMIN",
+                          "accountStatus": "ACTIVE",
+                          "mustChangePassword": false,
+                          "sessionRevoked": false,
+                          "expiresInSeconds": 1750
+                        }
+                    """.trimIndent()
+                    req.url.encodedPath == "/v1/auth/refresh" -> """
+                        {
+                          "customToken": "eyJhbGciOiJSUzI1NiJ9.mock2.sig",
+                          "sessionId": "sess_sa_01",
+                          "refreshToken": "rt_opaque_02",
+                          "expiresInSeconds": 1800,
+                          "refreshExpiresInSeconds": 604800,
+                          "mustChangePassword": false
+                        }
+                    """.trimIndent()
+                    else -> """{"code":"NOT_FOUND","message":"Not found"}"""
+                }
+                okhttp3.Response.Builder()
+                    .request(req)
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(responseJson.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val client = SuperAdminAuthBackendClient(
+            baseUrlProvider = { "https://example-auth-worker.workers.dev/" },
+            httpClient = fakeClient,
+        )
+        assertTrue(client.isConfigured())
+
+        val loginRes = client.login("OmkarJankar1010@Gmail.com", "ExistingPass#1", "dev_01")
+        assertTrue(loginRes is UnifiedLoginBackendResult.Authenticated)
+        val authRes = loginRes as UnifiedLoginBackendResult.Authenticated
+        assertEquals("uid_existing_sa_123", authRes.uid)
+        assertEquals("OMKARJANKAR1010@GMAIL.COM", authRes.normalizedUserId)
+        assertEquals(UserRole.SUPER_ADMIN, authRes.role)
+        assertFalse(authRes.mustChangePassword)
+        assertEquals("https://example-auth-worker.workers.dev/v1/auth/login", capturedRequests[0].first)
+        assertTrue(capturedRequests[0].third.contains("\"userId\":\"OMKARJANKAR1010@GMAIL.COM\""))
+
+        val meRes = client.fetchCurrentAccount("id_tok_test", "sess_sa_01")
+        assertTrue(meRes.isSuccess)
+        assertEquals("uid_existing_sa_123", meRes.getOrNull()?.uid)
+        assertEquals(UserRole.SUPER_ADMIN, meRes.getOrNull()?.role)
+        assertFalse(meRes.getOrNull()?.mustChangePassword ?: true)
+        assertEquals("https://example-auth-worker.workers.dev/v1/auth/me?sessionId=sess_sa_01", capturedRequests[1].first)
+        assertEquals("Bearer id_tok_test", capturedRequests[1].second)
+
+        val refreshRes = client.refreshSession("rt_opaque_01", "sess_sa_01", "dev_01")
+        assertTrue(refreshRes is UnifiedRefreshResult.Refreshed)
+        val refreshed = refreshRes as UnifiedRefreshResult.Refreshed
+        assertEquals("rt_opaque_02", refreshed.refreshToken)
+        assertFalse(refreshed.mustChangePassword)
+        assertEquals("https://example-auth-worker.workers.dev/v1/auth/refresh", capturedRequests[2].first)
     }
 
     @Test
